@@ -1,0 +1,98 @@
+services:
+
+  # ─── RabbitMQ Message Broker ───────────────────────────────────────
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: jobqueue_rabbitmq
+    ports:
+      - "5672:5672"      # AMQP
+      - "15672:15672"    # Management UI
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    # Blueprint §20 risk mitigation: Healthcheck so api & worker wait
+    # until the broker is actually ready to accept connections.
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
+  # ─── Redis State Store ─────────────────────────────────────────────
+  redis:
+    image: redis:7.2-alpine
+    container_name: jobqueue_redis
+    ports:
+      - "6379:6379"
+    # Enable AOF persistence for durability during demo.
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    volumes:
+      - redis_data:/data
+
+  # ─── Backend REST API ──────────────────────────────────────────────
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: api
+    container_name: jobqueue_api
+    ports:
+      - "8080:8080"
+    env_file:
+      - ./backend/.env.example
+    environment:
+      # Override STATIC_DIR so the container can find frontend/ which is
+      # mounted at /frontend from the host.
+      STATIC_DIR: /frontend
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      REDIS_URL: redis:6379
+      REDIS_PASSWORD: ""
+      REDIS_DB: "0"
+      SERVER_PORT: "8080"
+      LOG_LEVEL: info
+      APP_ENV: development
+    volumes:
+      # Mount frontend assets so the API FileServer can serve them.
+      - ./frontend:/frontend:ro
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: on-failure
+
+  # ─── Background Worker ─────────────────────────────────────────────
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: worker
+    container_name: jobqueue_worker
+    env_file:
+      - ./backend/.env.example
+    environment:
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      REDIS_URL: redis:6379
+      REDIS_PASSWORD: ""
+      REDIS_DB: "0"
+      LOG_LEVEL: info
+      APP_ENV: development
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: on-failure
+
+volumes:
+  rabbitmq_data:
+  redis_data:
