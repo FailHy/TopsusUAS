@@ -156,20 +156,26 @@ func processJob(msg amqp.Delivery, repo *repository.JobRepository) {
 }
 
 // markFailed handles any permanent/fatal error:
-//  1. Update Redis Hash to status=failed, progress=0
-//  2. INCR queue:stats:failed
+//  1. Update Redis Hash to status=failed, progress=0 (only when jobID is known)
+//  2. INCR queue:stats:failed — ALWAYS, regardless of whether jobID is available.
+//     This ensures JSON-corrupt messages that cannot be parsed (jobID="")
+//     are still counted in the failed statistics (MAJOR-02 fix).
 //  3. Manual ACK (NOT NACK requeue=true) — anti-Poison Pill rule.
 func markFailed(repo *repository.JobRepository, jobID string, msg amqp.Delivery) {
 	ctx := context.Background()
 
+	// Update Redis Hash only when jobID is known (i.e. JSON was parsed successfully).
 	if jobID != "" {
 		if err := repo.UpdateStatus(ctx, jobID, model.StatusFailed, 0); err != nil {
 			slog.Error("worker: failed to mark job as failed in redis",
 				"job_id", jobID, "error", err)
 		}
-		if err := repo.IncrFailed(ctx); err != nil {
-			slog.Warn("worker: failed to incr stats:failed", "job_id", jobID, "error", err)
-		}
+	}
+
+	// ALWAYS increment failed counter — even for JSON parse errors where jobID="".
+	// Previously this was inside `if jobID != ""`, causing silent undercount (MAJOR-02).
+	if err := repo.IncrFailed(ctx); err != nil {
+		slog.Warn("worker: failed to incr stats:failed", "job_id", jobID, "error", err)
 	}
 
 	// MUST use ACK (not NACK requeue=true) to prevent Poison Pill loop.

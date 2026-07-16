@@ -36,7 +36,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	mqConn, err := queue.NewConnection(cfg.RabbitMQURL)
+	mqConn, err := queue.NewConnection(cfg.RabbitMQURL, cfg.RabbitMQMgmtURL)
 	if err != nil {
 		slog.Error("rabbitmq init failed", "error", err)
 		os.Exit(1)

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"net/url"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -16,17 +18,28 @@ const queueName = "job_queue"
 type Connection struct {
 	conn    *amqp.Connection
 	channel *amqp.Channel
+	mgmtURL string // RabbitMQ Management HTTP API base URL (e.g. http://guest:guest@rabbitmq:15672)
+}
+
+// managementQueueResponse is the subset of fields returned by
+// GET /api/queues/%2F/<queue> that we care about for queue stats.
+type managementQueueResponse struct {
+	MessagesReady          int `json:"messages_ready"`
+	MessagesUnacknowledged int `json:"messages_unacknowledged"`
 }
 
 // NewConnection dials RabbitMQ with exponential backoff retry.
+// mgmtURL is the RabbitMQ Management HTTP API base URL used for accurate
+// queue stats (e.g. "http://guest:guest@rabbitmq:15672"). Pass an empty
+// string to fall back to AMQP QueueInspect (processing will be 0).
 // This handles Docker startup race conditions (service_healthy wait).
-func NewConnection(url string) (*Connection, error) {
+func NewConnection(amqpURL, mgmtURL string) (*Connection, error) {
 	const maxRetries = 10
 	var conn *amqp.Connection
 	var err error
 
 	for i := 1; i <= maxRetries; i++ {
-		conn, err = amqp.Dial(url)
+		conn, err = amqp.Dial(amqpURL)
 		if err == nil {
 			break
 		}
@@ -49,8 +62,8 @@ func NewConnection(url string) (*Connection, error) {
 		return nil, err
 	}
 
-	slog.Info("rabbitmq connected", "queue", queueName)
-	return &Connection{conn: conn, channel: ch}, nil
+	slog.Info("rabbitmq connected", "queue", queueName, "management_api", mgmtURL != "")
+	return &Connection{conn: conn, channel: ch, mgmtURL: mgmtURL}, nil
 }
 
 // declareQueue declares the job_queue as durable (survives broker restart).
@@ -111,14 +124,76 @@ func (c *Connection) Close() {
 	slog.Info("rabbitmq connection closed")
 }
 
-// QueueStats returns the number of ready and unacknowledged messages
-// in job_queue by inspecting the channel's queue inspect result.
-func (c *Connection) QueueStats() (ready, unacked int, err error) {
-	q, err := c.channel.QueueInspect(queueName)
-	if err != nil {
-		return 0, 0, fmt.Errorf("queue: inspect %q: %w", queueName, err)
+// QueueStats returns (queued, processing) for job_queue.
+//
+// Strategy (per Blueprint §9 IPO and §13 GET /queue/stats):
+//  - PRIMARY: RabbitMQ Management HTTP API → messages_ready (queued)
+//    and messages_unacknowledged (processing — in-flight messages)
+//  - FALLBACK: AMQP QueueInspect → messages (queued), 0 (processing)
+//    Used when mgmtURL is empty or the Management API is unreachable.
+//
+// The AMQP QueueInspect fallback previously returned q.Consumers
+// (number of connected consumers, not in-flight messages) which was
+// semantically incorrect for the "processing" counter.
+func (c *Connection) QueueStats() (queued, processing int, err error) {
+	if c.mgmtURL != "" {
+		q, p, mErr := c.queueStatsViaManagement()
+		if mErr == nil {
+			return q, p, nil
+		}
+		slog.Warn("queue: management API failed, falling back to QueueInspect",
+			"error", mErr)
 	}
-	return q.Messages, q.Consumers, nil
+
+	// Fallback: AMQP passive queue declare.
+	// q.Messages = ready messages; processing returned as 0
+	// because AMQP does not expose messages_unacknowledged.
+	q, inspectErr := c.channel.QueueInspect(queueName)
+	if inspectErr != nil {
+		return 0, 0, fmt.Errorf("queue: inspect %q: %w", queueName, inspectErr)
+	}
+	return q.Messages, 0, nil
+}
+
+// queueStatsViaManagement calls the RabbitMQ Management HTTP API to obtain
+// accurate messages_ready (queued) and messages_unacknowledged (processing).
+func (c *Connection) queueStatsViaManagement() (queued, processing int, err error) {
+	u, parseErr := url.Parse(c.mgmtURL)
+	if parseErr != nil {
+		return 0, 0, fmt.Errorf("queue: parse management URL: %w", parseErr)
+	}
+
+	// Build the queue API URL without embedded credentials.
+	apiURL := fmt.Sprintf("%s://%s/api/queues/%%2F/%s", u.Scheme, u.Host, queueName)
+
+	req, reqErr := http.NewRequestWithContext(context.Background(), http.MethodGet, apiURL, nil)
+	if reqErr != nil {
+		return 0, 0, fmt.Errorf("queue: build management request: %w", reqErr)
+	}
+
+	// Set Basic Auth from URL credentials.
+	if u.User != nil {
+		password, _ := u.User.Password()
+		req.SetBasicAuth(u.User.Username(), password)
+	}
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, doErr := client.Do(req)
+	if doErr != nil {
+		return 0, 0, fmt.Errorf("queue: management API request: %w", doErr)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return 0, 0, fmt.Errorf("queue: management API returned HTTP %d", resp.StatusCode)
+	}
+
+	var stats managementQueueResponse
+	if decErr := json.NewDecoder(resp.Body).Decode(&stats); decErr != nil {
+		return 0, 0, fmt.Errorf("queue: decode management response: %w", decErr)
+	}
+
+	return stats.MessagesReady, stats.MessagesUnacknowledged, nil
 }
 
 // --------------------------------------------------------------------

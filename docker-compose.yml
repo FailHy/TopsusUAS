@@ -54,6 +54,8 @@ services:
       # mounted at /frontend from the host.
       STATIC_DIR: /frontend
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      # Management HTTP API URL for accurate QueueStats (messages_unacknowledged).
+      RABBITMQ_MANAGEMENT_URL: http://guest:guest@rabbitmq:15672
       REDIS_URL: redis:6379
       REDIS_PASSWORD: ""
       REDIS_DB: "0"

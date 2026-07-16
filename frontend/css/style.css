@@ -1,0 +1,273 @@
+/* ============================================================
+   JobQueue – Custom Stylesheet
+   Sits on top of Bootstrap 5. No inline styles in HTML/JS.
+   ============================================================ */
+
+/* ── Root tokens ─────────────────────────────────────────── */
+:root {
+  --jq-primary:   #0d6efd;
+  --jq-sidebar-w: 260px;
+  --jq-radius:    0.75rem;
+  --jq-shadow:    0 2px 12px rgba(0,0,0,.08);
+  --jq-transition: 0.2s ease;
+}
+
+/* ── Base ────────────────────────────────────────────────── */
+body {
+  background-color: #f4f6fb;
+  font-family: 'Inter', system-ui, sans-serif;
+  min-height: 100vh;
+}
+
+/* ── Navbar ──────────────────────────────────────────────── */
+.navbar-brand {
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  font-size: 1.25rem;
+}
+
+.navbar .nav-link {
+  font-weight: 500;
+  transition: color var(--jq-transition);
+}
+
+.navbar .nav-link.active {
+  color: #fff !important;
+  background: rgba(255,255,255,.15);
+  border-radius: 6px;
+}
+
+/* ── Card ────────────────────────────────────────────────── */
+.card {
+  border: none;
+  border-radius: var(--jq-radius);
+  box-shadow: var(--jq-shadow);
+  transition: box-shadow var(--jq-transition);
+}
+
+.card:hover {
+  box-shadow: 0 4px 20px rgba(0,0,0,.12);
+}
+
+.card-header {
+  border-radius: var(--jq-radius) var(--jq-radius) 0 0 !important;
+  font-weight: 600;
+}
+
+/* ── Stat Cards ──────────────────────────────────────────── */
+.stat-card {
+  border-radius: var(--jq-radius);
+  color: #fff;
+  padding: 1.5rem 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  box-shadow: var(--jq-shadow);
+  transition: transform var(--jq-transition), box-shadow var(--jq-transition);
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 24px rgba(0,0,0,.15);
+}
+
+.stat-card .stat-icon {
+  font-size: 2.5rem;
+  opacity: .85;
+}
+
+.stat-card .stat-value {
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.stat-card .stat-label {
+  font-size: .8rem;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  opacity: .85;
+  margin-top: 2px;
+}
+
+.stat-queued    { background: linear-gradient(135deg, #0d6efd, #6610f2); }
+.stat-processing{ background: linear-gradient(135deg, #fd7e14, #ffc107); }
+.stat-done      { background: linear-gradient(135deg, #198754, #20c997); }
+.stat-failed    { background: linear-gradient(135deg, #dc3545, #fd7e14); }
+
+/* ── Progress Bar ────────────────────────────────────────── */
+.progress {
+  border-radius: 999px;
+  background: #e9ecef;
+  height: 18px;
+}
+
+.progress-bar {
+  border-radius: 999px;
+  font-size: .75rem;
+  font-weight: 600;
+  transition: width .5s ease;
+}
+
+.progress-bar-animated-custom {
+  animation: progress-stripes 1s linear infinite;
+  background-image: linear-gradient(
+    45deg,
+    rgba(255,255,255,.15) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255,255,255,.15) 50%,
+    rgba(255,255,255,.15) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 1rem 1rem;
+}
+
+@keyframes progress-stripes {
+  from { background-position: 1rem 0; }
+  to   { background-position: 0 0; }
+}
+
+/* ── Badge ───────────────────────────────────────────────── */
+.badge {
+  font-size: .8rem;
+  padding: .4em .75em;
+  letter-spacing: .03em;
+}
+
+/* ── Table ───────────────────────────────────────────────── */
+.table {
+  --bs-table-striped-bg: rgba(13,110,253,.03);
+  border-radius: var(--jq-radius);
+  overflow: hidden;
+}
+
+.table thead th {
+  font-weight: 600;
+  font-size: .82rem;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  white-space: nowrap;
+}
+
+.table td {
+  vertical-align: middle;
+  font-size: .9rem;
+}
+
+.table tbody tr {
+  transition: background var(--jq-transition);
+}
+
+.table-clickable tbody tr {
+  cursor: pointer;
+}
+
+.table-clickable tbody tr:hover {
+  background: rgba(13,110,253,.06) !important;
+}
+
+/* ── Job ID mono font ────────────────────────────────────── */
+.job-id {
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-size: .8rem;
+  color: #6c757d;
+  word-break: break-all;
+}
+
+/* ── Form ────────────────────────────────────────────────── */
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--jq-primary);
+  box-shadow: 0 0 0 3px rgba(13,110,253,.15);
+}
+
+/* ── Toast Container ─────────────────────────────────────── */
+#toast-container {
+  position: fixed;
+  bottom: 1.5rem;
+  right: 1.5rem;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+
+/* ── Spinner overlay on button ───────────────────────────── */
+.btn .spinner-border {
+  width: 1rem;
+  height: 1rem;
+  border-width: 2px;
+}
+
+/* ── Page header ─────────────────────────────────────────── */
+.page-header {
+  padding: 1.5rem 0 .75rem;
+  border-bottom: 1px solid #dee2e6;
+  margin-bottom: 1.5rem;
+}
+
+.page-header h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+/* ── Detail meta list ────────────────────────────────────── */
+.meta-list dt {
+  font-size: .78rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: #6c757d;
+  font-weight: 600;
+}
+
+.meta-list dd {
+  font-size: .95rem;
+  margin-bottom: 1rem;
+}
+
+/* ── Health indicator ────────────────────────────────────── */
+.health-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  animation: pulse 1.5s infinite;
+}
+
+.health-dot.ok     { background: #198754; }
+.health-dot.error  { background: #dc3545; animation: none; }
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: .4; }
+}
+
+/* ── Empty state ─────────────────────────────────────────── */
+.empty-state {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: #adb5bd;
+}
+
+.empty-state i {
+  font-size: 3rem;
+  display: block;
+  margin-bottom: .75rem;
+}
+
+/* ── Responsive tweaks ───────────────────────────────────── */
+@media (max-width: 576px) {
+  .stat-card {
+    padding: 1rem;
+  }
+  .stat-card .stat-value {
+    font-size: 1.75rem;
+  }
+  .page-header h1 {
+    font-size: 1.25rem;
+  }
+}
